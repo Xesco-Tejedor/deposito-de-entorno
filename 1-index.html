@@ -1,0 +1,2048 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TFMv40 · Editor y Visor de Grafo — Depósito de Entorno (BNE)</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & RESET (Estética técnica-archivística oscura)
+       ========================================================================== */
+    :root {
+      --bg-canvas: #0b1120;
+      --bg-panel: #0f172a;
+      --bg-surface: #162033;
+      --bg-surface-hover: #1e293b;
+      --border-subtle: rgba(148, 163, 184, 0.18);
+      --border-strong: rgba(148, 163, 184, 0.36);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --c-fases: #38bdf8;
+      --c-gates: #f59e0b;
+      --c-nodos: #10b981;
+      --c-gov: #a78bfa;
+      --c-select: #38bdf8;
+      --c-snap: #22d3ee;
+
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+      --radius: 10px;
+      --shadow-panel: -8px 0 32px rgba(2, 6, 23, 0.55);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ==========================================================================
+       LAYOUT PRINCIPAL
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: rgba(15, 23, 42, 0.96);
+      border-bottom: 1px solid var(--border-subtle);
+      backdrop-filter: blur(8px);
+      z-index: 30;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 210px;
+    }
+
+    .brand-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--c-fases);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .brand-titles {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .brand-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+      flex: 1;
+      justify-content: flex-end;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box input {
+      width: 185px;
+      padding: 6px 26px 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.15s ease, width 0.2s ease;
+    }
+
+    .search-box input:focus {
+      border-color: var(--c-fases);
+      width: 225px;
+    }
+
+    .search-box input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .search-clear {
+      position: absolute;
+      right: 6px;
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 14px;
+      display: none;
+      padding: 2px 4px;
+    }
+
+    .search-clear.visible {
+      display: block;
+    }
+
+    .filter-group, .action-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 20px;
+      background: var(--border-subtle);
+      margin: 0 2px;
+    }
+
+    .filter-pill, .top-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+
+    .filter-pill:hover, .top-btn:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .filter-pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .filter-pill.active {
+      color: var(--text-primary);
+      border-color: var(--pill-color, var(--border-strong));
+      background: color-mix(in srgb, var(--pill-color, #38bdf8) 14%, #0f172a);
+    }
+
+    .filter-pill:not(.active) {
+      opacity: 0.42;
+    }
+
+    .top-btn.primary {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: #bae6fd;
+    }
+
+    .top-btn.primary:hover {
+      background: rgba(56, 189, 248, 0.24);
+      color: #ffffff;
+    }
+
+    .zoom-inline {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--bg-surface);
+    }
+
+    .zoom-inline button {
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .zoom-inline button:hover {
+      background: var(--bg-surface-hover);
+      color: var(--c-fases);
+    }
+
+    .zoom-inline span {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      padding: 0 6px;
+      min-width: 44px;
+      text-align: center;
+      border-left: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    /* Espacio de trabajo */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .canvas-stage {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+      background-size: 24px 24px;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .canvas-stage.panning {
+      cursor: grabbing;
+    }
+
+    svg#graphSvg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      user-select: none;
+    }
+
+    .bottom-legend {
+      position: absolute;
+      left: 14px;
+      bottom: 12px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border-subtle);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      pointer-events: none;
+      backdrop-filter: blur(6px);
+      z-index: 15;
+    }
+
+    .bottom-legend strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       ESTILOS SVG DEL GRAFO Y TIRADORES DE EDICIÓN
+       ========================================================================== */
+    .edge-group {
+      cursor: pointer;
+      transition: opacity 0.18s ease;
+    }
+
+    .edge-group.selected {
+      cursor: move;
+    }
+
+    .edge-hit {
+      fill: none;
+      stroke: transparent;
+      stroke-width: 16px;
+      pointer-events: stroke;
+    }
+
+    .edge-path {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.46);
+      stroke-width: 1.85px;
+      transition: stroke 0.12s ease, stroke-width 0.12s ease;
+      pointer-events: none;
+    }
+
+    .edge-group:hover .edge-path {
+      stroke: #e2e8f0;
+      stroke-width: 2.5px;
+    }
+
+    .edge-group.selected .edge-path {
+      stroke: var(--c-select);
+      stroke-width: 2.9px;
+    }
+
+    .edge-label-bg {
+      fill: rgba(11, 17, 32, 0.94);
+      stroke: rgba(148, 163, 184, 0.24);
+      stroke-width: 1px;
+      rx: 5px;
+      ry: 5px;
+    }
+
+    .edge-group:hover .edge-label-bg {
+      stroke: #cbd5e1;
+      fill: #1e293b;
+    }
+
+    .edge-group.selected .edge-label-bg {
+      stroke: var(--c-select);
+      fill: #0f2942;
+    }
+
+    .edge-label-text {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      fill: #cbd5e1;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+
+    .edge-group.selected .edge-label-text {
+      fill: #e0f2fe;
+      font-weight: 600;
+    }
+
+    /* Nodos */
+    .node-group {
+      cursor: grab;
+      transition: opacity 0.18s ease;
+    }
+
+    .node-group:active {
+      cursor: grabbing;
+    }
+
+    .node-card {
+      fill: #111c33;
+      stroke-width: 1.8px;
+      rx: 10px;
+      ry: 10px;
+      transition: fill 0.12s ease;
+    }
+
+    .node-group:hover .node-card {
+      fill: #172542;
+    }
+
+    .node-group.selected .node-card {
+      fill: #1a2a4a;
+    }
+
+    .node-snap-ring {
+      fill: none;
+      stroke: var(--c-snap);
+      stroke-width: 3px;
+      stroke-dasharray: 6 4;
+      rx: 13px;
+      ry: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+
+    .node-group.snap-target .node-snap-ring {
+      opacity: 1;
+      filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.7));
+    }
+
+    /* Contenido HTML dentro de foreignObject para ajuste automático de texto */
+    .node-fo-inner {
+      width: 100%;
+      height: 100%;
+      padding: 8px 10px 8px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      overflow: hidden;
+      pointer-events: none;
+      font-family: var(--font-sans);
+    }
+
+    .node-fo-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1.1;
+    }
+
+    .node-fo-id {
+      font-weight: 700;
+    }
+
+    .node-fo-sec {
+      color: #94a3b8;
+      font-size: 9.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .node-fo-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+      line-height: 1.22;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+
+    .node-fo-sub {
+      font-size: 10px;
+      color: #94a3b8;
+      line-height: 1.25;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Overlay de selección y tiradores */
+    .selection-box {
+      fill: none;
+      stroke: var(--c-select);
+      stroke-width: 1.4px;
+      stroke-dasharray: 5 4;
+      pointer-events: none;
+    }
+
+    .resize-handle {
+      fill: #0f172a;
+      stroke: var(--c-select);
+      stroke-width: 1.8px;
+      rx: 2px;
+      ry: 2px;
+    }
+
+    .resize-handle:hover {
+      fill: var(--c-select);
+    }
+
+    .edge-guide-line {
+      fill: none;
+      stroke: rgba(56, 189, 248, 0.35);
+      stroke-width: 1px;
+      stroke-dasharray: 3 3;
+      pointer-events: none;
+    }
+
+    .edge-endpoint-handle {
+      fill: #0f172a;
+      stroke: #f59e0b;
+      stroke-width: 2.2px;
+      cursor: crosshair;
+    }
+
+    .edge-endpoint-handle.attached {
+      stroke: #10b981;
+    }
+
+    .edge-endpoint-handle:hover {
+      fill: #38bdf8;
+      stroke: #ffffff;
+    }
+
+    .edge-cp-handle {
+      fill: var(--c-select);
+      stroke: #0f172a;
+      stroke-width: 1.8px;
+      cursor: move;
+    }
+
+    .edge-cp-handle:hover {
+      fill: #bae6fd;
+    }
+
+    .dimmed {
+      opacity: 0.16 !important;
+    }
+
+    /* ==========================================================================
+       PANEL LATERAL DERECHO (INSPECTOR)
+       ========================================================================== */
+    .inspector {
+      width: 360px;
+      min-width: 360px;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-panel);
+      display: flex;
+      flex-direction: column;
+      z-index: 25;
+      overflow: hidden;
+    }
+
+    .inspector-header {
+      padding: 12px 15px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(22, 32, 51, 0.68);
+    }
+
+    .inspector-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+    }
+
+    .inspector-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .inspector-body::-webkit-scrollbar {
+      width: 6px;
+    }
+    .inspector-body::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 3px;
+    }
+
+    .detail-badge-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill-tag {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    .detail-title {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--text-primary);
+    }
+
+    .detail-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .detail-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .detail-text {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #cbd5e1;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .metric-cell {
+      background: rgba(11, 17, 32, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-primary);
+    }
+
+    .metric-cell span {
+      display: block;
+      font-size: 9.5px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .inspector-action-btn {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      background: rgba(56, 189, 248, 0.12);
+      color: #bae6fd;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .inspector-action-btn:hover {
+      background: rgba(56, 189, 248, 0.22);
+      color: #ffffff;
+    }
+
+    .rel-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .rel-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(11, 17, 32, 0.65);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: left;
+      width: 100%;
+      color: inherit;
+    }
+
+    .rel-item:hover {
+      border-color: var(--c-fases);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .rel-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--c-fases);
+      font-weight: 600;
+    }
+
+    .rel-item-target {
+      font-size: 12px;
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .edge-endpoints {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .endpoint-btn {
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: rgba(11, 17, 32, 0.75);
+      color: var(--text-primary);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .endpoint-btn:hover {
+      border-color: var(--c-fases);
+      color: var(--c-fases);
+    }
+
+    .endpoint-free {
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1px dashed #f59e0b;
+      background: rgba(245, 158, 11, 0.1);
+      color: #fde68a;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      right: 376px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: #0f2942;
+      border: 1px solid var(--c-fases);
+      color: #e0f2fe;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 920px) {
+      .workspace {
+        flex-direction: column;
+      }
+      .inspector {
+        width: 100%;
+        min-width: 100%;
+        height: 40vh;
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+      }
+      .toast {
+        right: 16px;
+        bottom: 42vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Barra superior compacta -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">TFMv40</span>
+        <div class="brand-titles">
+          <div class="brand-title">Depósito de Entorno (BNE) · Editor de Grafo</div>
+          <div class="brand-sub">Preservación forense del software español de 8 bits (1983–1992)</div>
+        </div>
+      </div>
+
+      <div class="toolbar-controls">
+        <div class="search-box">
+          <input type="text" id="searchInput" placeholder="Buscar nodo o enlace..." aria-label="Buscar en el grafo" />
+          <button type="button" id="searchClear" class="search-clear" title="Limpiar búsqueda">&times;</button>
+        </div>
+
+        <div class="filter-group" id="filterGroup">
+          <button type="button" class="filter-pill active" data-group="fases" style="--pill-color: #38bdf8;">
+            <span class="dot" style="background:#38bdf8;"></span>Fases Forenses
+          </button>
+          <button type="button" class="filter-pill active" data-group="gates" style="--pill-color: #f59e0b;">
+            <span class="dot" style="background:#f59e0b;"></span>Pass/Fail Gates
+          </button>
+          <button type="button" class="filter-pill active" data-group="nodos" style="--pill-color: #10b981;">
+            <span class="dot" style="background:#10b981;"></span>Nodos §8.4
+          </button>
+          <button type="button" class="filter-pill active" data-group="gov" style="--pill-color: #a78bfa;">
+            <span class="dot" style="background:#a78bfa;"></span>OAIS v3 / BNE
+          </button>
+        </div>
+
+        <div class="divider-v"></div>
+
+        <div class="action-group">
+          <div class="zoom-inline">
+            <button type="button" id="btnZoomOut" title="Alejar">&minus;</button>
+            <span id="zoomReadout">100%</span>
+            <button type="button" id="btnZoomIn" title="Acercar">+</button>
+            <button type="button" id="btnFit" title="Encajar en pantalla">Encajar</button>
+          </div>
+          <button type="button" class="top-btn" id="btnReset">Restablecer diseño</button>
+          <button type="button" class="top-btn primary" id="btnExportSvg">Exportar SVG</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Área de trabajo -->
+    <main class="workspace">
+      <section class="canvas-stage" id="canvasStage">
+        <svg id="graphSvg" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrow-default" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1.2 L 10 5 L 0 8.8 z" fill="rgba(148, 163, 184, 0.78)"></path>
+            </marker>
+            <marker id="arrow-hover" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1.2 L 10 5 L 0 8.8 z" fill="#f1f5f9"></path>
+            </marker>
+            <marker id="arrow-selected" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+              <path d="M 0 1.2 L 10 5 L 0 8.8 z" fill="#38bdf8"></path>
+            </marker>
+          </defs>
+          <g id="viewport">
+            <g id="edgesLayer"></g>
+            <g id="nodesLayer"></g>
+            <g id="handlesLayer"></g>
+          </g>
+        </svg>
+
+        <div class="bottom-legend">
+          <strong>Nodos:</strong> clic para seleccionar y redimensionar (8 tiradores) · <strong>Enlaces:</strong> clic para curvar (rombo central) o reanclar/desacoplar extremos · <strong>Fondo:</strong> arrastrar para mover, rueda para zoom
+        </div>
+      </section>
+
+      <!-- Inspector lateral derecho -->
+      <aside class="inspector">
+        <div class="inspector-header">
+          <span class="inspector-kicker" id="inspectorKicker">Resumen de Arquitectura</span>
+          <span class="pill-tag" id="inspectorBadge">13 nodos · 16 enlaces</span>
+        </div>
+        <div class="inspector-body" id="inspectorBody"></div>
+      </aside>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ========================================================================
+         1. DATOS EXACTOS DEL GRAFO (13 NODOS EN 4 CAPAS + 16 ENLACES)
+         ======================================================================== */
+      const GROUP_META = {
+        fases: { label: "Fases Forenses", color: "#38bdf8" },
+        gates: { label: "Pass/Fail Gates", color: "#f59e0b" },
+        nodos: { label: "Nodos §8.4 (OWL / JSON-LD)", color: "#10b981" },
+        gov:   { label: "Gobernanza OAIS v3 / BNE", color: "#a78bfa" }
+      };
+
+      const MIN_W = 120;
+      const MIN_H = 56;
+      const DEFAULT_W = 224;
+      const DEFAULT_H = 78;
+      const SNAP_MARGIN = 22;
+
+      const INITIAL_NODES = [
+        // 1. Capa "Fases Forenses" (azul)
+        {
+          id: "F1", group: "fases", section: "§3.1",
+          title: "Fase 1 · Restauración Física",
+          subtitle: "Limpieza en seco · Azimut Lissajous",
+          x: 140, y: 390, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Limpieza en seco, pincel pelo de camello, aire neutro, calibración de azimut con destornillador cerámico y figuras de Lissajous; prohibición de alcohol isopropílico. Especificación teórica."
+        },
+        {
+          id: "F2", group: "fases", section: "§3.2",
+          title: "Fase 2 · Volcado A/D",
+          subtitle: "44,1 kHz / 16 bits PCM WAV → .TZX",
+          x: 420, y: 390, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Racionalización metrológica 44,1 kHz / 16 bits PCM WAV sin pérdida para FSK 1.200–2.400 Hz; conversión a contenedor .TZX, PRONOM fmt/1000."
+        },
+        {
+          id: "F3", group: "fases", section: "§3.3",
+          title: "Fase 3 · Metadatos PREMIS-TOS",
+          subtitle: "PREMIS v3.0 + SHA-256 · Entorno estático",
+          x: 700, y: 390, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Perfil de aplicación PREMIS v3.0 + sello criptográfico SHA-256; entorno estático sin registros volátiles de CPU."
+        },
+        {
+          id: "F4", group: "fases", section: "§3.4",
+          title: "Fase 4 · Emulación y DIP",
+          subtitle: "WebAssembly/Fuse · Consola Dual CRT",
+          x: 990, y: 390, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Preservación por niveles: DIP Web Institucional en WebAssembly/Fuse y Consola de Auditoría Dual Clínica con shaders CRT + telemetría."
+        },
+
+        // 2. Capa "Pass/Fail Gates" (ámbar/naranja)
+        {
+          id: "G1", group: "gates", section: "§4.4",
+          title: "Gate 1 · Bitstream Fixity",
+          subtitle: "0% pérdida .TZX · SHA-256 PoC",
+          x: 260, y: 215, w: DEFAULT_W, h: DEFAULT_H,
+          description: "0% pérdida de bloques .TZX y SHA-256 reproducible en PowerShell y Python. Validado en PoC sobre La Pulga, Sir Fred y La Abadía del Crimen."
+        },
+        {
+          id: "G2", group: "gates", section: "§4.4",
+          title: "Gate 2 · Headless Regression",
+          subtitle: "Fuse-Headless v1.6.0 · 300s",
+          x: 1120, y: 215, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Ejecución desatendida en Fuse-Headless v1.6.0 durante 300s / 1.064.070.000 ciclos T sin bloqueos."
+        },
+        {
+          id: "G3", group: "gates", section: "§4.4",
+          title: "Gate 3 · Semantic Validation",
+          subtitle: "XML PREMIS XSD · JSON-LD / OWL",
+          x: 560, y: 215, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Validación estructural de XML PREMIS v3.0 XSD y grafo JSON-LD 1.1 / OWL mediante xmllint y pyld."
+        },
+        {
+          id: "G4", group: "gates", section: "§4.4, §7",
+          title: "Gate 4 · Rights Clearance",
+          subtitle: "Art. 37 TRLPI · TPMs · In situ",
+          x: 845, y: 215, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Art. 37 TRLPI para AIP, régimen TPM arts. 160-162 y consulta restringida in situ ante límites de Directiva 2012/28/UE de Obras Huérfanas. Pendiente de tramitación administrativa."
+        },
+
+        // 3. Capa "Nodos §8.4 (OWL / JSON-LD)" (verde esmeralda)
+        {
+          id: "NA", group: "nodos", section: "§8.4",
+          title: "Nodo A · Obra / Software (AIP)",
+          subtitle: ".TZX fmt/1000 · SHA-256 · Procedencia",
+          x: 420, y: 585, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Flujo binario .TZX fmt/1000, firma SHA-256, autorías y procedencia comunitaria."
+        },
+        {
+          id: "NB", group: "nodos", section: "§8.4",
+          title: "Nodo B · Hardware (Z80A)",
+          subtitle: "3,546900 MHz · ASIC 40085 · VRAM",
+          x: 730, y: 585, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Constantes inmutables: Zilog Z80A a 3,546900 MHz, Amstrad Gate Array ASIC 40085, contención VRAM $4000-$5AFF y bancos 4-7."
+        },
+        {
+          id: "NC", group: "nodos", section: "§8.4",
+          title: "Nodo C · Periférico de Salida",
+          subtitle: "Perfil CRT (fósforo) vs. Telemetría",
+          x: 1040, y: 585, w: DEFAULT_W, h: DEFAULT_H,
+          description: "Parámetros declarativos de visualización: perfil CRT con shaders de barrido de fósforo vs. monitor plano de telemetría."
+        },
+
+        // 4. Capa "Gobernanza OAIS v3 / BNE" (violeta)
+        {
+          id: "BNE", group: "gov", section: "§4, §10",
+          title: "Depósito de Entorno (BNE)",
+          subtitle: "datos.bne.es · 190.500 € · chronodeck",
+          x: 520, y: 65, w: 244, h: DEFAULT_H,
+          description: "Orquestadora estatal de metadatos y custodia inmutable de AIPs en datos.bne.es; presupuesto trienal 2027-2029 de 190.500 €; transferencia de chronodeck C99 a IASlab/CITM."
+        },
+        {
+          id: "PW", group: "gov", section: "§2.3, §2.5",
+          title: "OAIS v3 · Preservation Watch",
+          subtitle: "ISO 14721:2024 · OWL + LLMs",
+          x: 920, y: 65, w: 244, h: DEFAULT_H,
+          description: "ISO 14721:2024: vigilancia tecnológica continua asistida por ontología formal PREMIS 3.0 en OWL + motores de inferencia y LLMs con prompts ontológicos."
+        }
+      ];
+
+      const INITIAL_EDGES = [
+        {
+          id: "e1", source: "F1", target: "F2", label: "Estabiliza soporte", defaultCurve: 0,
+          detail: "La limpieza en seco y la calibración de azimut (figuras de Lissajous) garantizan la integridad física de la cinta antes de la digitalización PCM a 44,1 kHz."
+        },
+        {
+          id: "e2", source: "F2", target: "F3", label: "Genera .TZX fmt/1000", defaultCurve: 0,
+          detail: "Convierte el volcado PCM WAV 16 bits en el contenedor inmutable .TZX (PRONOM fmt/1000) listo para su sellado SHA-256 y descripción en PREMIS-TOS."
+        },
+        {
+          id: "e3", source: "F3", target: "F4", label: "Parametriza entorno", defaultCurve: 0,
+          detail: "Transfiere los metadatos estáticos de hardware y software (sin registros volátiles de CPU) para configurar de forma determinista la emulación y el DIP."
+        },
+        {
+          id: "e4", source: "F2", target: "G1", label: "Audita fixity", defaultCurve: -18,
+          detail: "Somete el contenedor .TZX a verificación de 0% pérdida de bloques y generación de firma SHA-256 reproducible en PowerShell y Python."
+        },
+        {
+          id: "e5", source: "F4", target: "G2", label: "Regresión 300s", defaultCurve: 18,
+          detail: "Valida el entorno emulado mediante ejecución desatendida en Fuse-Headless v1.6.0 durante 300s (1.064.070.000 ciclos T) sin bloqueos."
+        },
+        {
+          id: "e6", source: "F3", target: "G3", label: "Valida XSD / OWL", defaultCurve: -16,
+          detail: "Ejecuta la validación estructural del registro XML PREMIS v3.0 frente a su XSD oficial y verifica el grafo JSON-LD 1.1 / OWL con xmllint y pyld."
+        },
+        {
+          id: "e7", source: "F4", target: "G4", label: "Habilita acceso DIP", defaultCurve: -18,
+          detail: "Condiciona la modalidad de acceso al DIP según el deslinde jurídico (Art. 37 TRLPI, régimen TPM arts. 160-162 y límites de Obras Huérfanas)."
+        },
+        {
+          id: "e8", source: "F3", target: "NA", label: "Sella AIP", defaultCurve: 18,
+          detail: "Empaqueta el flujo binario .TZX fmt/1000 junto con su huella SHA-256, autorías y procedencia comunitaria en el Nodo A (AIP)."
+        },
+        {
+          id: "e9", source: "NA", target: "NB", label: "dependsOnEnvironment", defaultCurve: 0,
+          detail: "Relación ontológica PREMIS/OWL que vincula el software con las constantes inmutables del hardware Z80A por URI sin duplicar especificaciones."
+        },
+        {
+          id: "e10", source: "NA", target: "NC", label: "Perfil de salida", defaultCurve: 78,
+          detail: "Asocia la obra a sus parámetros declarativos de visualización: perfil CRT con shaders de barrido de fósforo o monitor plano de telemetría."
+        },
+        {
+          id: "e11", source: "NB", target: "F4", label: "Eigenzeit 3,5469 MHz", defaultCurve: -22,
+          detail: "Impone la microtemporalidad exacta del silicio (Z80A a 3,546900 MHz, ASIC 40085 y contención VRAM $4000-$5AFF) sobre la capa de emulación."
+        },
+        {
+          id: "e12", source: "G1", target: "BNE", label: "Certifica integridad", defaultCurve: -20,
+          detail: "Acredita la integridad binaria (0% pérdida + SHA-256) como requisito obligatorio para la admisión y custodia inmutable del AIP en la BNE."
+        },
+        {
+          id: "e13", source: "G3", target: "BNE", label: "Publica en datos.bne.es", defaultCurve: 0,
+          detail: "Tras superar la validación XSD/OWL, habilita la publicación e interconexión de los metadatos semánticos en datos.bne.es."
+        },
+        {
+          id: "e14", source: "G4", target: "BNE", label: "Régimen in situ", defaultCurve: 20,
+          detail: "Establece la consulta restringida in situ en sedes BNE como régimen por defecto mientras se tramitan derechos o estatus de Obra Huérfana."
+        },
+        {
+          id: "e15", source: "BNE", target: "PW", label: "Monitoriza AIPs", defaultCurve: 0,
+          detail: "Conecta el repositorio estatal de AIPs con el módulo Preservation Watch (OAIS v3 / ISO 14721:2024) para vigilancia tecnológica continua."
+        },
+        {
+          id: "e16", source: "PW", target: "NB", label: "Alerta obsolescencia", defaultCurve: -120,
+          detail: "Los motores de inferencia OWL y LLMs con prompts ontológicos detectan riesgos de obsolescencia o divergencias de emulación sobre el Nodo B."
+        }
+      ];
+
+      /* ========================================================================
+         2. ESTADO DE LA APLICACIÓN
+         ======================================================================== */
+      const state = {
+        nodes: [],
+        edges: [],
+        selectedNodeId: null,
+        selectedEdgeId: null,
+        activeGroups: new Set(["fases", "gates", "nodos", "gov"]),
+        searchQuery: "",
+        transform: { x: 24, y: 20, k: 0.85 },
+        interaction: null, // { type: 'pan' | 'drag-node' | 'resize-node' | 'drag-edge-cp' | 'drag-edge-end' | 'drag-edge-body', ... }
+        snapNodeId: null
+      };
+
+      const nodeMap = new Map();
+      const nodeEls = new Map();
+      const edgeEls = new Map();
+
+      function initData() {
+        state.nodes = INITIAL_NODES.map(n => ({ ...n }));
+        state.edges = INITIAL_EDGES.map(e => ({
+          ...e,
+          freeSource: null,
+          freeTarget: null,
+          cpOffset: null // { dx, dy } respecto al punto medio; null usa defaultCurve
+        }));
+        rebuildNodeMap();
+      }
+
+      function rebuildNodeMap() {
+        nodeMap.clear();
+        state.nodes.forEach(n => nodeMap.set(n.id, n));
+      }
+
+      /* ========================================================================
+         3. REFERENCIAS DOM
+         ======================================================================== */
+      const canvasStage = document.getElementById("canvasStage");
+      const svg = document.getElementById("graphSvg");
+      const viewport = document.getElementById("viewport");
+      const edgesLayer = document.getElementById("edgesLayer");
+      const nodesLayer = document.getElementById("nodesLayer");
+      const handlesLayer = document.getElementById("handlesLayer");
+      const zoomReadout = document.getElementById("zoomReadout");
+      const searchInput = document.getElementById("searchInput");
+      const searchClear = document.getElementById("searchClear");
+      const inspectorKicker = document.getElementById("inspectorKicker");
+      const inspectorBadge = document.getElementById("inspectorBadge");
+      const inspectorBody = document.getElementById("inspectorBody");
+      const toastEl = document.getElementById("toast");
+
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+      }
+
+      function createSvgEl(tag, attrs = {}) {
+        const el = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          el.setAttribute(k, v);
+        }
+        return el;
+      }
+
+      function clientToWorld(clientX, clientY) {
+        const rect = svg.getBoundingClientRect();
+        return {
+          x: (clientX - rect.left - state.transform.x) / state.transform.k,
+          y: (clientY - rect.top - state.transform.y) / state.transform.k
+        };
+      }
+
+      function applyTransform() {
+        const { x, y, k } = state.transform;
+        viewport.setAttribute("transform", `translate(${x.toFixed(2)}, ${y.toFixed(2)}) scale(${k.toFixed(4)})`);
+        zoomReadout.textContent = `${Math.round(k * 100)}%`;
+      }
+
+      /* ========================================================================
+         4. GEOMETRÍA DE PERÍMETROS Y CURVAS BÉZIER
+         ======================================================================== */
+      function getRectBorderPoint(cx, cy, w, h, tx, ty) {
+        const dx = tx - cx;
+        const dy = ty - cy;
+        if (dx === 0 && dy === 0) return { x: cx, y: cy };
+        const hw = w / 2 + 4;
+        const hh = h / 2 + 4;
+        const scale = Math.max(Math.abs(dx) / hw, Math.abs(dy) / hh);
+        return { x: cx + dx / scale, y: cy + dy / scale };
+      }
+
+      function getEdgeCenters(edge) {
+        const sNode = edge.source ? nodeMap.get(edge.source) : null;
+        const tNode = edge.target ? nodeMap.get(edge.target) : null;
+        const sCenter = sNode ? { x: sNode.x, y: sNode.y } : edge.freeSource;
+        const tCenter = tNode ? { x: tNode.x, y: tNode.y } : edge.freeTarget;
+        return { sNode, tNode, sCenter, tCenter };
+      }
+
+      function computeEdgeGeometry(edge) {
+        const { sNode, tNode, sCenter, tCenter } = getEdgeCenters(edge);
+        const mx = (sCenter.x + tCenter.x) / 2;
+        const my = (sCenter.y + tCenter.y) / 2;
+
+        let cpx, cpy;
+        if (edge.cpOffset) {
+          cpx = mx + edge.cpOffset.dx;
+          cpy = my + edge.cpOffset.dy;
+        } else {
+          const dx = tCenter.x - sCenter.x;
+          const dy = tCenter.y - sCenter.y;
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len;
+          const ny = dx / len;
+          cpx = mx + nx * (edge.defaultCurve || 0);
+          cpy = my + ny * (edge.defaultCurve || 0);
+        }
+
+        const start = sNode
+          ? getRectBorderPoint(sNode.x, sNode.y, sNode.w, sNode.h, cpx, cpy)
+          : { x: sCenter.x, y: sCenter.y };
+
+        const end = tNode
+          ? getRectBorderPoint(tNode.x, tNode.y, tNode.w, tNode.h, cpx, cpy)
+          : { x: tCenter.x, y: tCenter.y };
+
+        // Punto medio exacto sobre la curva cuadrática (t = 0.5)
+        const lx = 0.25 * start.x + 0.5 * cpx + 0.25 * end.x;
+        const ly = 0.25 * start.y + 0.5 * cpy + 0.25 * end.y;
+
+        const d = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} Q ${cpx.toFixed(1)} ${cpy.toFixed(1)} ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+        return { start, end, cp: { x: cpx, y: cpy }, labelPos: { x: lx, y: ly }, mid: { x: mx, y: my }, d };
+      }
+
+      function findSnapNode(wx, wy) {
+        for (let i = state.nodes.length - 1; i >= 0; i--) {
+          const n = state.nodes[i];
+          if (!state.activeGroups.has(n.group)) continue;
+          const hw = n.w / 2 + SNAP_MARGIN;
+          const hh = n.h / 2 + SNAP_MARGIN;
+          if (wx >= n.x - hw && wx <= n.x + hw && wy >= n.y - hh && wy <= n.y + hh) {
+            return n;
+          }
+        }
+        return null;
+      }
+
+      /* ========================================================================
+         5. RENDERIZADO DE NODOS, ENLACES Y TIRADORES DE SELECCIÓN
+         ======================================================================== */
+      function renderGraph() {
+        edgesLayer.innerHTML = "";
+        nodesLayer.innerHTML = "";
+        edgeEls.clear();
+        nodeEls.clear();
+
+        // Enlaces
+        state.edges.forEach(edge => {
+          const g = createSvgEl("g", { class: "edge-group", "data-id": edge.id });
+          const hit = createSvgEl("path", { class: "edge-hit" });
+          const path = createSvgEl("path", { class: "edge-path", "marker-end": "url(#arrow-default)" });
+
+          const labelWidth = Math.max(76, edge.label.length * 6.3 + 16);
+          const labelBg = createSvgEl("rect", { class: "edge-label-bg", width: labelWidth, height: 20 });
+          const labelText = createSvgEl("text", { class: "edge-label-text" });
+          labelText.textContent = edge.label;
+
+          g.appendChild(hit);
+          g.appendChild(path);
+          g.appendChild(labelBg);
+          g.appendChild(labelText);
+
+          g.addEventListener("mouseenter", () => {
+            if (state.selectedEdgeId !== edge.id) path.setAttribute("marker-end", "url(#arrow-hover)");
+          });
+          g.addEventListener("mouseleave", () => {
+            if (state.selectedEdgeId !== edge.id) path.setAttribute("marker-end", "url(#arrow-default)");
+          });
+
+          g.addEventListener("pointerdown", (ev) => {
+            if (ev.button !== 0 && ev.pointerType === "mouse") return;
+            ev.stopPropagation();
+            const pt = clientToWorld(ev.clientX, ev.clientY);
+            const wasSelected = state.selectedEdgeId === edge.id;
+            if (!wasSelected) {
+              selectEdge(edge.id);
+            }
+            const geom = computeEdgeGeometry(edge);
+            state.interaction = {
+              type: "drag-edge-body",
+              edge,
+              startWorld: pt,
+              moved: false,
+              initFreeSource: edge.freeSource ? { ...edge.freeSource } : null,
+              initFreeTarget: edge.freeTarget ? { ...edge.freeTarget } : null,
+              initCpOffset: edge.cpOffset
+                ? { ...edge.cpOffset }
+                : { dx: geom.cp.x - geom.mid.x, dy: geom.cp.y - geom.mid.y }
+            };
+            svg.setPointerCapture(ev.pointerId);
+          });
+
+          edgesLayer.appendChild(g);
+          edgeEls.set(edge.id, { g, hit, path, labelBg, labelText, labelWidth });
+          updateEdgeVisual(edge);
+        });
+
+        // Nodos
+        state.nodes.forEach(node => {
+          const color = GROUP_META[node.group].color;
+          const g = createSvgEl("g", { class: "node-group", "data-id": node.id });
+
+          const snapRing = createSvgEl("rect", { class: "node-snap-ring" });
+          const card = createSvgEl("rect", { class: "node-card", stroke: color });
+          const accent = createSvgEl("rect", { class: "node-accent", fill: color, rx: 3, ry: 3 });
+
+          const fo = createSvgEl("foreignObject", {});
+          const inner = document.createElement("div");
+          inner.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+          inner.className = "node-fo-inner";
+          inner.innerHTML = `
+            <div class="node-fo-top">
+              <span class="node-fo-id" style="color:${color};">${node.id}</span>
+              <span class="node-fo-sec">${node.section}</span>
+            </div>
+            <div class="node-fo-title">${node.title}</div>
+            <div class="node-fo-sub">${node.subtitle}</div>
+          `;
+          fo.appendChild(inner);
+
+          g.appendChild(snapRing);
+          g.appendChild(card);
+          g.appendChild(accent);
+          g.appendChild(fo);
+
+          g.addEventListener("pointerdown", (ev) => {
+            if (ev.button !== 0 && ev.pointerType === "mouse") return;
+            ev.stopPropagation();
+            const pt = clientToWorld(ev.clientX, ev.clientY);
+            selectNode(node.id);
+            state.interaction = {
+              type: "drag-node",
+              node,
+              offsetX: node.x - pt.x,
+              offsetY: node.y - pt.y
+            };
+            svg.setPointerCapture(ev.pointerId);
+          });
+
+          nodesLayer.appendChild(g);
+          nodeEls.set(node.id, { g, snapRing, card, accent, fo });
+          updateNodeVisual(node);
+        });
+
+        applyFiltersAndSelection();
+        renderHandles();
+      }
+
+      function updateNodeVisual(node) {
+        const refs = nodeEls.get(node.id);
+        if (!refs) return;
+        const { g, snapRing, card, accent, fo } = refs;
+        g.setAttribute("transform", `translate(${node.x.toFixed(1)}, ${node.y.toFixed(1)})`);
+
+        const hw = node.w / 2;
+        const hh = node.h / 2;
+
+        snapRing.setAttribute("x", (-hw - 5).toFixed(1));
+        snapRing.setAttribute("y", (-hh - 5).toFixed(1));
+        snapRing.setAttribute("width", (node.w + 10).toFixed(1));
+        snapRing.setAttribute("height", (node.h + 10).toFixed(1));
+
+        card.setAttribute("x", (-hw).toFixed(1));
+        card.setAttribute("y", (-hh).toFixed(1));
+        card.setAttribute("width", node.w.toFixed(1));
+        card.setAttribute("height", node.h.toFixed(1));
+
+        accent.setAttribute("x", (-hw + 7).toFixed(1));
+        accent.setAttribute("y", (-hh + 9).toFixed(1));
+        accent.setAttribute("width", "4");
+        accent.setAttribute("height", Math.max(12, node.h - 18).toFixed(1));
+
+        fo.setAttribute("x", (-hw).toFixed(1));
+        fo.setAttribute("y", (-hh).toFixed(1));
+        fo.setAttribute("width", node.w.toFixed(1));
+        fo.setAttribute("height", node.h.toFixed(1));
+      }
+
+      function updateEdgeVisual(edge) {
+        const refs = edgeEls.get(edge.id);
+        if (!refs) return;
+        const { d, labelPos } = computeEdgeGeometry(edge);
+        refs.hit.setAttribute("d", d);
+        refs.path.setAttribute("d", d);
+        refs.labelBg.setAttribute("x", (labelPos.x - refs.labelWidth / 2).toFixed(1));
+        refs.labelBg.setAttribute("y", (labelPos.y - 10).toFixed(1));
+        refs.labelText.setAttribute("x", labelPos.x.toFixed(1));
+        refs.labelText.setAttribute("y", labelPos.y.toFixed(1));
+      }
+
+      function updateConnectedEdges(nodeId) {
+        state.edges.forEach(e => {
+          if (e.source === nodeId || e.target === nodeId) {
+            updateEdgeVisual(e);
+          }
+        });
+      }
+
+      /* Renderizado de tiradores de selección (8 para nodos, 3 para enlaces) */
+      function renderHandles() {
+        handlesLayer.innerHTML = "";
+
+        if (state.selectedNodeId) {
+          const n = nodeMap.get(state.selectedNodeId);
+          if (!n || !state.activeGroups.has(n.group)) return;
+          const x0 = n.x - n.w / 2 - 4;
+          const y0 = n.y - n.h / 2 - 4;
+          const bw = n.w + 8;
+          const bh = n.h + 8;
+
+          const box = createSvgEl("rect", {
+            class: "selection-box",
+            x: x0.toFixed(1),
+            y: y0.toFixed(1),
+            width: bw.toFixed(1),
+            height: bh.toFixed(1),
+            rx: 12,
+            ry: 12
+          });
+          handlesLayer.appendChild(box);
+
+          const dirs = [
+            { id: "nw", x: x0, y: y0, cursor: "nwse-resize" },
+            { id: "n",  x: x0 + bw / 2, y: y0, cursor: "ns-resize" },
+            { id: "ne", x: x0 + bw, y: y0, cursor: "nesw-resize" },
+            { id: "e",  x: x0 + bw, y: y0 + bh / 2, cursor: "ew-resize" },
+            { id: "se", x: x0 + bw, y: y0 + bh, cursor: "nwse-resize" },
+            { id: "s",  x: x0 + bw / 2, y: y0 + bh, cursor: "ns-resize" },
+            { id: "sw", x: x0, y: y0 + bh, cursor: "nesw-resize" },
+            { id: "w",  x: x0, y: y0 + bh / 2, cursor: "ew-resize" }
+          ];
+
+          const hs = 9;
+          dirs.forEach(d => {
+            const h = createSvgEl("rect", {
+              class: "resize-handle",
+              x: (d.x - hs / 2).toFixed(1),
+              y: (d.y - hs / 2).toFixed(1),
+              width: hs,
+              height: hs,
+              style: `cursor:${d.cursor};`
+            });
+            h.addEventListener("pointerdown", (ev) => {
+              ev.stopPropagation();
+              const pt = clientToWorld(ev.clientX, ev.clientY);
+              state.interaction = {
+                type: "resize-node",
+                node: n,
+                dir: d.id,
+                startWorld: pt,
+                origLeft: n.x - n.w / 2,
+                origRight: n.x + n.w / 2,
+                origTop: n.y - n.h / 2,
+                origBottom: n.y + n.h / 2
+              };
+              svg.setPointerCapture(ev.pointerId);
+            });
+            handlesLayer.appendChild(h);
+          });
+        } else if (state.selectedEdgeId) {
+          const edge = state.edges.find(e => e.id === state.selectedEdgeId);
+          if (!edge) return;
+          const geom = computeEdgeGeometry(edge);
+
+          // Guías punteadas desde los extremos al punto de control
+          const guide = createSvgEl("path", {
+            class: "edge-guide-line",
+            d: `M ${geom.start.x.toFixed(1)} ${geom.start.y.toFixed(1)} L ${geom.cp.x.toFixed(1)} ${geom.cp.y.toFixed(1)} L ${geom.end.x.toFixed(1)} ${geom.end.y.toFixed(1)}`
+          });
+          handlesLayer.appendChild(guide);
+
+          // Tirador de origen
+          const hStart = createSvgEl("circle", {
+            class: `edge-endpoint-handle ${edge.source ? "attached" : ""}`,
+            cx: geom.start.x.toFixed(1),
+            cy: geom.start.y.toFixed(1),
+            r: 6.5
+          });
+          hStart.addEventListener("pointerdown", (ev) => {
+            ev.stopPropagation();
+            state.interaction = { type: "drag-edge-end", edge, end: "source" };
+            svg.setPointerCapture(ev.pointerId);
+          });
+          handlesLayer.appendChild(hStart);
+
+          // Tirador de destino
+          const hEnd = createSvgEl("circle", {
+            class: `edge-endpoint-handle ${edge.target ? "attached" : ""}`,
+            cx: geom.end.x.toFixed(1),
+            cy: geom.end.y.toFixed(1),
+            r: 6.5
+          });
+          hEnd.addEventListener("pointerdown", (ev) => {
+            ev.stopPropagation();
+            state.interaction = { type: "drag-edge-end", edge, end: "target" };
+            svg.setPointerCapture(ev.pointerId);
+          });
+          handlesLayer.appendChild(hEnd);
+
+          // Tirador de punto de control central (rombo azul sobre la curva)
+          const r = 7;
+          const cx = geom.cp.x;
+          const cy = geom.cp.y;
+          const hCp = createSvgEl("polygon", {
+            class: "edge-cp-handle",
+            points: `${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`
+          });
+          hCp.addEventListener("pointerdown", (ev) => {
+            ev.stopPropagation();
+            state.interaction = { type: "drag-edge-cp", edge };
+            svg.setPointerCapture(ev.pointerId);
+          });
+          handlesLayer.appendChild(hCp);
+        }
+      }
+
+      /* ========================================================================
+         6. GESTOR UNIFICADO DE POINTER MOVE / UP
+         ======================================================================== */
+      svg.addEventListener("pointerdown", (ev) => {
+        if (ev.target === svg || ev.target === viewport) {
+          state.interaction = {
+            type: "pan",
+            startX: ev.clientX - state.transform.x,
+            startY: ev.clientY - state.transform.y,
+            moved: false
+          };
+          canvasStage.classList.add("panning");
+          svg.setPointerCapture(ev.pointerId);
+        }
+      });
+
+      svg.addEventListener("pointermove", (ev) => {
+        const act = state.interaction;
+        if (!act) return;
+
+        if (act.type === "pan") {
+          const nx = ev.clientX - act.startX;
+          const ny = ev.clientY - act.startY;
+          if (Math.hypot(nx - state.transform.x, ny - state.transform.y) > 2) act.moved = true;
+          state.transform.x = nx;
+          state.transform.y = ny;
+          applyTransform();
+          return;
+        }
+
+        const pt = clientToWorld(ev.clientX, ev.clientY);
+
+        if (act.type === "drag-node") {
+          act.node.x = pt.x + act.offsetX;
+          act.node.y = pt.y + act.offsetY;
+          updateNodeVisual(act.node);
+          updateConnectedEdges(act.node.id);
+          renderHandles();
+          updateInspectorMetricsLive();
+        } else if (act.type === "resize-node") {
+          const n = act.node;
+          let left = act.origLeft;
+          let right = act.origRight;
+          let top = act.origTop;
+          let bottom = act.origBottom;
+          const dx = pt.x - act.startWorld.x;
+          const dy = pt.y - act.startWorld.y;
+
+          if (act.dir.includes("e")) right = Math.max(left + MIN_W, act.origRight + dx);
+          if (act.dir.includes("w")) left = Math.min(right - MIN_W, act.origLeft + dx);
+          if (act.dir.includes("s")) bottom = Math.max(top + MIN_H, act.origBottom + dy);
+          if (act.dir.includes("n")) top = Math.min(bottom - MIN_H, act.origTop + dy);
+
+          n.w = right - left;
+          n.h = bottom - top;
+          n.x = (left + right) / 2;
+          n.y = (top + bottom) / 2;
+
+          updateNodeVisual(n);
+          updateConnectedEdges(n.id);
+          renderHandles();
+          updateInspectorMetricsLive();
+        } else if (act.type === "drag-edge-cp") {
+          const edge = act.edge;
+          const { sCenter, tCenter } = getEdgeCenters(edge);
+          const mx = (sCenter.x + tCenter.x) / 2;
+          const my = (sCenter.y + tCenter.y) / 2;
+          edge.cpOffset = { dx: pt.x - mx, dy: pt.y - my };
+          updateEdgeVisual(edge);
+          renderHandles();
+        } else if (act.type === "drag-edge-end") {
+          const edge = act.edge;
+          const snap = findSnapNode(pt.x, pt.y);
+          setSnapHighlight(snap ? snap.id : null);
+
+          if (act.end === "source") {
+            edge.source = null;
+            edge.freeSource = { x: pt.x, y: pt.y };
+          } else {
+            edge.target = null;
+            edge.freeTarget = { x: pt.x, y: pt.y };
+          }
+          updateEdgeVisual(edge);
+          renderHandles();
+          updateInspectorMetricsLive();
+        } else if (act.type === "drag-edge-body") {
+          const edge = act.edge;
+          const dx = pt.x - act.startWorld.x;
+          const dy = pt.y - act.startWorld.y;
+          if (Math.hypot(dx, dy) > 2) act.moved = true;
+
+          if (!edge.source && !edge.target) {
+            // Ambos extremos libres: mover toda la línea completa
+            edge.freeSource = { x: act.initFreeSource.x + dx, y: act.initFreeSource.y + dy };
+            edge.freeTarget = { x: act.initFreeTarget.x + dx, y: act.initFreeTarget.y + dy };
+          } else {
+            // Al menos un extremo anclado: desplazar la curvatura
+            edge.cpOffset = {
+              dx: act.initCpOffset.dx + dx * 1.4,
+              dy: act.initCpOffset.dy + dy * 1.4
+            };
+          }
+          updateEdgeVisual(edge);
+          renderHandles();
+          updateInspectorMetricsLive();
+        }
+      });
+
+      svg.addEventListener("pointerup", (ev) => {
+        const act = state.interaction;
+        if (!act) return;
+
+        if (act.type === "pan") {
+          canvasStage.classList.remove("panning");
+          if (!act.moved) clearSelection();
+        } else if (act.type === "drag-edge-end") {
+          const edge = act.edge;
+          if (state.snapNodeId) {
+            if (act.end === "source") {
+              edge.source = state.snapNodeId;
+              edge.freeSource = null;
+            } else {
+              edge.target = state.snapNodeId;
+              edge.freeTarget = null;
+            }
+            showToast(`Extremo anclado a ${state.snapNodeId}`);
+          } else {
+            showToast("Extremo desacoplado en posición libre");
+          }
+          setSnapHighlight(null);
+          updateEdgeVisual(edge);
+          renderHandles();
+          renderEdgeInspector(edge);
+        }
+
+        state.interaction = null;
+        try { svg.releasePointerCapture(ev.pointerId); } catch (_) {}
+      });
+
+      function setSnapHighlight(nodeId) {
+        if (state.snapNodeId === nodeId) return;
+        if (state.snapNodeId) {
+          const prev = nodeEls.get(state.snapNodeId);
+          if (prev) prev.g.classList.remove("snap-target");
+        }
+        state.snapNodeId = nodeId;
+        if (nodeId) {
+          const curr = nodeEls.get(nodeId);
+          if (curr) curr.g.classList.add("snap-target");
+        }
+      }
+
+      /* ========================================================================
+         7. SELECCIÓN, FILTROS Y BÚSQUEDA
+         ======================================================================== */
+      function selectNode(id) {
+        state.selectedNodeId = id;
+        state.selectedEdgeId = null;
+        applyFiltersAndSelection();
+        renderHandles();
+        renderNodeInspector(nodeMap.get(id));
+      }
+
+      function selectEdge(id) {
+        state.selectedEdgeId = id;
+        state.selectedNodeId = null;
+        applyFiltersAndSelection();
+        renderHandles();
+        renderEdgeInspector(state.edges.find(e => e.id === id));
+      }
+
+      function clearSelection() {
+        state.selectedNodeId = null;
+        state.selectedEdgeId = null;
+        applyFiltersAndSelection();
+        renderHandles();
+        renderOverviewInspector();
+      }
+
+      function applyFiltersAndSelection() {
+        const q = state.searchQuery.trim().toLowerCase();
+        const visibleNodes = new Set();
+
+        state.nodes.forEach(n => {
+          const inGroup = state.activeGroups.has(n.group);
+          const refs = nodeEls.get(n.id);
+          if (!refs) return;
+          refs.g.style.display = inGroup ? "" : "none";
+          refs.g.classList.toggle("selected", state.selectedNodeId === n.id);
+
+          const blob = `${n.id} ${n.title} ${n.subtitle} ${n.section} ${n.description}`.toLowerCase();
+          if (inGroup && (!q || blob.includes(q))) visibleNodes.add(n.id);
+        });
+
+        const matchingEdges = new Set();
+        state.edges.forEach(e => {
+          const sOk = !e.source || state.activeGroups.has(nodeMap.get(e.source).group);
+          const tOk = !e.target || state.activeGroups.has(nodeMap.get(e.target).group);
+          const show = sOk && tOk;
+          const refs = edgeEls.get(e.id);
+          if (!refs) return;
+
+          refs.g.style.display = show ? "" : "none";
+          const isSel = state.selectedEdgeId === e.id;
+          refs.g.classList.toggle("selected", isSel);
+          refs.path.setAttribute("marker-end", isSel ? "url(#arrow-selected)" : "url(#arrow-default)");
+
+          const blob = `${e.label} ${e.detail} ${e.source || ""} ${e.target || ""}`.toLowerCase();
+          if (show && (!q || blob.includes(q) || visibleNodes.has(e.source) || visibleNodes.has(e.target))) {
+            matchingEdges.add(e.id);
+          }
+        });
+
+        state.nodes.forEach(n => {
+          const refs = nodeEls.get(n.id);
+          if (!refs) return;
+          if (q) {
+            const linked = state.edges.some(e => matchingEdges.has(e.id) && (e.source === n.id || e.target === n.id));
+            refs.g.classList.toggle("dimmed", !visibleNodes.has(n.id) && !linked);
+          } else {
+            refs.g.classList.remove("dimmed");
+          }
+        });
+
+        state.edges.forEach(e => {
+          const refs = edgeEls.get(e.id);
+          if (!refs) return;
+          refs.g.classList.toggle("dimmed", Boolean(q && !matchingEdges.has(e.id)));
+        });
+      }
+
+      /* ========================================================================
+         8. INSPECTOR LATERAL DERECHO
+         ======================================================================== */
+      function renderOverviewInspector() {
+        inspectorKicker.textContent = "Resumen de Arquitectura";
+        inspectorBadge.textContent = "13 nodos · 16 enlaces";
+        inspectorBody.innerHTML = `
+          <div class="detail-title">Depósito de Entorno para la BNE (TFMv40)</div>
+          <div class="detail-card">
+            <div class="detail-label">Edición directa en el lienzo</div>
+            <p class="detail-text">
+              • <strong>Formas (nodos):</strong> haz clic para activar los 8 tiradores de redimensionamiento o arrastra el cuerpo para moverlos.<br/>
+              • <strong>Flechas y líneas:</strong> haz clic para editar su curvatura (rombo central) o arrastra sus extremos (círculos) para reanclarlos a otro nodo o soltarlos libremente.
+            </p>
+          </div>
+          <div class="detail-card">
+            <div class="detail-label">4 Capas del modelo</div>
+            <div class="detail-text"><strong style="color:#38bdf8;">● Fases Forenses:</strong> F1–F4 (Restauración, Volcado A/D, PREMIS-TOS, Emulación/DIP).</div>
+            <div class="detail-text"><strong style="color:#f59e0b;">● Pass/Fail Gates:</strong> G1–G4 (Fixity, Regression 300s, XSD/OWL, Rights TRLPI).</div>
+            <div class="detail-text"><strong style="color:#10b981;">● Nodos §8.4:</strong> NA (Obra/AIP), NB (Hardware Z80A), NC (Periférico CRT/Telemetría).</div>
+            <div class="detail-text"><strong style="color:#a78bfa;">● Gobernanza OAIS v3 / BNE:</strong> Depósito de Entorno BNE y Preservation Watch (OWL + LLMs).</div>
+          </div>
+        `;
+      }
+
+      function renderNodeInspector(node) {
+        if (!node) return;
+        const meta = GROUP_META[node.group];
+        inspectorKicker.textContent = meta.label;
+        inspectorBadge.textContent = `${node.id} · ${node.section}`;
+
+        const outgoing = state.edges.filter(e => e.source === node.id);
+        const incoming = state.edges.filter(e => e.target === node.id);
+
+        const renderRelList = (list, dir) => {
+          if (!list.length) return `<div class="detail-text" style="color:var(--text-muted);">Ninguno.</div>`;
+          return list.map(e => {
+            const otherId = dir === "out" ? e.target : e.source;
+            const other = otherId ? nodeMap.get(otherId) : null;
+            const targetLabel = other ? other.title : "Extremo libre en lienzo";
+            const arrow = dir === "out" ? `→ ${otherId || "Libre"}` : `${otherId || "Libre"} →`;
+            return `
+              <button type="button" class="rel-item" data-edge-id="${e.id}">
+                <div class="rel-item-top"><span>${e.label}</span><span>${arrow}</span></div>
+                <div class="rel-item-target">${targetLabel}</div>
+              </button>
+            `;
+          }).join("");
+        };
+
+        inspectorBody.innerHTML = `
+          <div class="detail-badge-row">
+            <span class="pill-tag" style="border-color:${meta.color}; color:${meta.color};">${node.id}</span>
+            <span class="pill-tag">${node.section}</span>
+          </div>
+          <div class="detail-title">${node.title}</div>
+
+          <div class="detail-card">
+            <div class="detail-label">Especificación técnica</div>
+            <p class="detail-text">${node.description}</p>
+          </div>
+
+          <div class="detail-card">
+            <div class="detail-label">Geometría en lienzo</div>
+            <div class="metrics-grid">
+              <div class="metric-cell"><span>Posición (X, Y)</span><b id="mPos">${Math.round(node.x)}, ${Math.round(node.y)}</b></div>
+              <div class="metric-cell"><span>Tamaño (An × Al)</span><b id="mSize">${Math.round(node.w)} × ${Math.round(node.h)} px</b></div>
+            </div>
+            <button type="button" class="inspector-action-btn" id="btnResetNodeSize">Restablecer tamaño</button>
+          </div>
+
+          <div class="detail-card">
+            <div class="detail-label">Enlaces salientes (${outgoing.length})</div>
+            <div class="rel-list">${renderRelList(outgoing, "out")}</div>
+          </div>
+
+          <div class="detail-card">
+            <div class="detail-label">Enlaces entrantes (${incoming.length})</div>
+            <div class="rel-list">${renderRelList(incoming, "in")}</div>
+          </div>
+        `;
+
+        document.getElementById("btnResetNodeSize").addEventListener("click", () => {
+          const orig = INITIAL_NODES.find(n => n.id === node.id);
+          node.w = orig ? orig.w : DEFAULT_W;
+          node.h = orig ? orig.h : DEFAULT_H;
+          updateNodeVisual(node);
+          updateConnectedEdges(node.id);
+          renderHandles();
+          renderNodeInspector(node);
+          showToast(`Tamaño de ${node.id} restablecido`);
+        });
+
+        inspectorBody.querySelectorAll("[data-edge-id]").forEach(btn => {
+          btn.addEventListener("click", () => selectEdge(btn.getAttribute("data-edge-id")));
+        });
+      }
+
+      function renderEdgeInspector(edge) {
+        if (!edge) return;
+        const sNode = edge.source ? nodeMap.get(edge.source) : null;
+        const tNode = edge.target ? nodeMap.get(edge.target) : null;
+        inspectorKicker.textContent = "Enlace Direccional";
+        inspectorBadge.textContent = `${edge.source || "Libre"} → ${edge.target || "Libre"}`;
+
+        const srcHtml = sNode
+          ? `<button type="button" class="endpoint-btn" data-node-id="${sNode.id}">${sNode.id}: ${sNode.title}</button>`
+          : `<span class="endpoint-free" id="mSrcFree">Libre (${Math.round(edge.freeSource.x)}, ${Math.round(edge.freeSource.y)})</span>`;
+
+        const tgtHtml = tNode
+          ? `<button type="button" class="endpoint-btn" data-node-id="${tNode.id}">${tNode.id}: ${tNode.title}</button>`
+          : `<span class="endpoint-free" id="mTgtFree">Libre (${Math.round(edge.freeTarget.x)}, ${Math.round(edge.freeTarget.y)})</span>`;
+
+        inspectorBody.innerHTML = `
+          <div class="detail-badge-row">
+            <span class="pill-tag" style="border-color:#38bdf8; color:#38bdf8;">${edge.label}</span>
+            <span class="pill-tag">${edge.source && edge.target ? "Anclado" : "Parcial / Libre"}</span>
+          </div>
+
+          <div class="edge-endpoints">
+            ${srcHtml}
+            <span style="color:var(--text-muted); font-weight:700;">→</span>
+            ${tgtHtml}
+          </div>
+
+          <div class="detail-card">
+            <div class="detail-label">Explicación técnica</div>
+            <p class="detail-text">${edge.detail}</p>
+          </div>
+
+          <div class="detail-card">
+            <div class="detail-label">Estado de anclaje y trayectoria</div>
+            <div class="metrics-grid">
+              <div class="metric-cell"><span>Origen</span><b>${edge.source ? "Anclado a " + edge.source : "Libre"}</b></div>
+              <div class="metric-cell"><span>Destino</span><b>${edge.target ? "Anclado a " + edge.target : "Libre"}</b></div>
+            </div>
+            <button type="button" class="inspector-action-btn" id="btnResetEdgeCurve">Restablecer curva y anclaje</button>
+          </div>
+        `;
+
+        document.getElementById("btnResetEdgeCurve").addEventListener("click", () => {
+          const orig = INITIAL_EDGES.find(e => e.id === edge.id);
+          edge.source = orig.source;
+          edge.target = orig.target;
+          edge.freeSource = null;
+          edge.freeTarget = null;
+          edge.cpOffset = null;
+          updateEdgeVisual(edge);
+          renderHandles();
+          renderEdgeInspector(edge);
+          showToast("Curva y anclajes restablecidos");
+        });
+
+        inspectorBody.querySelectorAll("[data-node-id]").forEach(btn => {
+          btn.addEventListener("click", () => selectNode(btn.getAttribute("data-node-id")));
+        });
+      }
+
+      function updateInspectorMetricsLive() {
+        if (state.selectedNodeId) {
+          const n = nodeMap.get(state.selectedNodeId);
+          const posEl = document.getElementById("mPos");
+          const sizeEl = document.getElementById("mSize");
+          if (posEl) posEl.textContent = `${Math.round(n.x)}, ${Math.round(n.y)}`;
+          if (sizeEl) sizeEl.textContent = `${Math.round(n.w)} × ${Math.round(n.h)} px`;
+        } else if (state.selectedEdgeId) {
+          const e = state.edges.find(ed => ed.id === state.selectedEdgeId);
+          const sEl = document.getElementById("mSrcFree");
+          const tEl = document.getElementById("mTgtFree");
+          if (sEl && e.freeSource) sEl.textContent = `Libre (${Math.round(e.freeSource.x)}, ${Math.round(e.freeSource.y)})`;
+          if (tEl && e.freeTarget) tEl.textContent = `Libre (${Math.round(e.freeTarget.x)}, ${Math.round(e.freeTarget.y)})`;
+        }
+      }
+
+      /* ========================================================================
+         9. ZOOM, ENCAJAR, FILTROS, BÚSQUEDA Y EXPORTACIÓN SVG
+         ======================================================================== */
+      canvasStage.addEventListener("wheel", (ev) => {
+        ev.preventDefault();
+        const factor = ev.deltaY < 0 ? 1.1 : 0.9;
+        const rect = svg.getBoundingClientRect();
+        zoomAt(ev.clientX - rect.left, ev.clientY - rect.top, factor);
+      }, { passive: false });
+
+      function zoomAt(mx, my, factor) {
+        const prevK = state.transform.k;
+        const nextK = Math.min(2.4, Math.max(0.35, prevK * factor));
+        const ratio = nextK / prevK;
+        state.transform.x = mx - (mx - state.transform.x) * ratio;
+        state.transform.y = my - (my - state.transform.y) * ratio;
+        state.transform.k = nextK;
+        applyTransform();
+      }
+
+      function fitToCanvas() {
+        const rect = svg.getBoundingClientRect();
+        const contentW = 1280;
+        const contentH = 680;
+        const scale = Math.min(
+          Math.max(0.4, (rect.width - 40) / contentW),
+          Math.max(0.4, (rect.height - 60) / contentH),
+          1.0
+        );
+        state.transform.k = scale;
+        state.transform.x = (rect.width - contentW * scale) / 2;
+        state.transform.y = Math.max(16, (rect.height - contentH * scale) / 2);
+        applyTransform();
+      }
+
+      document.getElementById("btnZoomIn").addEventListener("click", () => {
+        const r = svg.getBoundingClientRect();
+        zoomAt(r.width / 2, r.height / 2, 1.18);
+      });
+      document.getElementById("btnZoomOut").addEventListener("click", () => {
+        const r = svg.getBoundingClientRect();
+        zoomAt(r.width / 2, r.height / 2, 0.84);
+      });
+      document.getElementById("btnFit").addEventListener("click", fitToCanvas);
+
+      document.getElementById("btnReset").addEventListener("click", () => {
+        initData();
+        state.activeGroups = new Set(["fases", "gates", "nodos", "gov"]);
+        document.querySelectorAll(".filter-pill").forEach(p => p.classList.add("active"));
+        searchInput.value = "";
+        state.searchQuery = "";
+        searchClear.classList.remove("visible");
+        clearSelection();
+        renderGraph();
+        fitToCanvas();
+        showToast("Diseño restablecido");
+      });
+
+      document.getElementById("btnExportSvg").addEventListener("click", () => {
+        // Clonar SVG limpio (sin tiradores de selección) con estilos embebidos
+        const clone = svg.cloneNode(true);
+        const handlesInClone = clone.querySelector("#handlesLayer");
+        if (handlesInClone) handlesInClone.remove();
+
+        const styleEl = document.createElementNS(SVG_NS, "style");
+        styleEl.textContent = `
+          svg { background: #0b1120; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+          .edge-path { fill: none; stroke: rgba(148,163,184,0.55); stroke-width: 1.85px; }
+          .edge-label-bg { fill: #0b1120; stroke: rgba(148,163,184,0.3); stroke-width: 1px; rx: 5px; ry: 5px; }
+          .edge-label-text { font-family: monospace; font-size: 10px; fill: #cbd5e1; text-anchor: middle; dominant-baseline: central; }
+          .node-card { fill: #111c33; stroke-width: 1.8px; rx: 10px; ry: 10px; }
+          .node-fo-inner { width: 100%; height: 100%; padding: 8px 10px 8px 16px; display: flex; flex-direction: column; justify-content: center; gap: 2px; box-sizing: border-box; font-family: sans-serif; }
+          .node-fo-top { display: flex; justify-content: space-between; font-family: monospace; font-size: 10px; }
+          .node-fo-id { font-weight: 700; }
+          .node-fo-sec { color: #94a3b8; font-size: 9.5px; }
+          .node-fo-title { font-size: 12px; font-weight: 700; color: #f8fafc; line-height: 1.22; }
+          .node-fo-sub { font-size: 10px; color: #94a3b8; line-height: 1.25; }
+        `;
+        clone.insertBefore(styleEl, clone.firstChild);
+        clone.setAttribute("width", "1400");
+        clone.setAttribute("height", "760");
+
+        const serializer = new XMLSerializer();
+        const source = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(clone);
+        const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "grafo_arquitectura_tfmv40.svg";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("SVG exportado (grafo_arquitectura_tfmv40.svg)");
+      });
+
+      document.querySelectorAll(".filter-pill").forEach(pill => {
+        pill.addEventListener("click", () => {
+          const grp = pill.getAttribute("data-group");
+          if (state.activeGroups.has(grp)) {
+            if (state.activeGroups.size === 1) return;
+            state.activeGroups.delete(grp);
+            pill.classList.remove("active");
+          } else {
+            state.activeGroups.add(grp);
+            pill.classList.add("active");
+          }
+          applyFiltersAndSelection();
+          renderHandles();
+        });
+      });
+
+      searchInput.addEventListener("input", () => {
+        state.searchQuery = searchInput.value;
+        searchClear.classList.toggle("visible", state.searchQuery.length > 0);
+        applyFiltersAndSelection();
+      });
+
+      searchClear.addEventListener("click", () => {
+        searchInput.value = "";
+        state.searchQuery = "";
+        searchClear.classList.remove("visible");
+        applyFiltersAndSelection();
+        searchInput.focus();
+      });
+
+      /* ========================================================================
+         10. INICIALIZACIÓN
+         ======================================================================== */
+      initData();
+      renderGraph();
+      renderOverviewInspector();
+      fitToCanvas();
+      window.addEventListener("resize", fitToCanvas);
+    })();
+  </script>
+</body>
+</html>
